@@ -75,8 +75,21 @@ function crearServicioReservasMongo() {
       ordenMongo = { personas: -1, _id: 1 };
     }
 
-    const documentos = await Reserva.find(filtro).sort(ordenMongo).lean();
-    return documentos.map(representarReserva);
+    const total = await Reserva.countDocuments(filtro);
+    const salto = (criterios.pagina - 1) * criterios.limite;
+    const documentos = await Reserva.find(filtro)
+      .sort(ordenMongo)
+      .skip(salto)
+      .limit(criterios.limite)
+      .lean();
+
+    return {
+      datos: documentos.map(representarReserva),
+      pagina: criterios.pagina,
+      limite: criterios.limite,
+      total,
+      paginas: Math.ceil(total / criterios.limite),
+    };
   }
 
   async function obtenerPorId(id) {

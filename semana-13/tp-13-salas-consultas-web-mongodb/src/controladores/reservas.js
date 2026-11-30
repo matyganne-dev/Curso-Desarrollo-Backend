@@ -1,13 +1,28 @@
+const { URLSearchParams } = require("node:url");
 const { leerCriterios } = require("../servicios/criterios-reservas");
 
 function crearControladorReservas(servicio) {
   async function listar(req, res) {
     const criterios = leerCriterios(req.query);
-    const reservas = await servicio.buscar(criterios);
+    const resultado = await servicio.buscar(criterios);
+
+    function enlacePagina(pagina) {
+      const parametros = new URLSearchParams({
+        q: criterios.q,
+        sala: criterios.sala,
+        orden: criterios.orden,
+        limite: String(criterios.limite),
+        pagina: String(pagina),
+      });
+      return `/reservas?${parametros.toString()}`;
+    }
+
     res.render("reservas/lista", {
       titulo: "Reservas de salas",
-      reservas,
+      reservas: resultado.datos,
       criterios,
+      resultado,
+      enlacePagina,
     });
   }
 
