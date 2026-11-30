@@ -1,10 +1,20 @@
+const { leerCriterios } = require("../servicios/criterios-reservas");
+
 function crearControladorReservas(servicio) {
   async function listar(req, res) {
-    const reservas = await servicio.listar();
+    const criterios = leerCriterios(req.query);
+    const reservas = await servicio.buscar(criterios);
     res.render("reservas/lista", {
       titulo: "Reservas de salas",
       reservas,
+      criterios,
     });
+  }
+
+  async function consultarApi(req, res) {
+    const criterios = leerCriterios(req.query);
+    const resultado = await servicio.buscar(criterios);
+    res.json(resultado);
   }
 
   function mostrarFormulario(req, res) {
@@ -346,6 +356,7 @@ function crearControladorReservas(servicio) {
 
   return {
     listar,
+    consultarApi,
     mostrarFormulario,
     mostrarDetalle,
     crear,

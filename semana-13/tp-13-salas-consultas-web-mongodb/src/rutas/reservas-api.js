@@ -8,6 +8,7 @@ function crearRouterReservasApi(controlador, middleware) {
   const router = express.Router();
 
   router.get("/", controlador.listarApi);
+  router.get("/consulta", controlador.consultarApi);
   router.get("/:id", controlador.obtenerApi);
   router.post("/", middleware.validarReserva, controlador.crearApi);
   router.put(
