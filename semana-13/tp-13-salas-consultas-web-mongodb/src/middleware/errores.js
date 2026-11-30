@@ -9,6 +9,7 @@ function crearManejadorErrores({ vistaFormulario, tituloFormulario }) {
       esValidacion ||
       error.codigo === "ID_INVALIDO" ||
       error.codigo === "FILTRO_INVALIDO" ||
+      error.codigo === "ENTRADA_INVALIDA" ||
       error.type === "entity.parse.failed";
 
     const estado = esEntrada ? 400 : 500;
@@ -18,6 +19,8 @@ function crearManejadorErrores({ vistaFormulario, tituloFormulario }) {
 
     if (error.codigo === "ID_INVALIDO") {
       mensaje = "El identificador debe tener 24 caracteres hexadecimales.";
+    } else if (error.codigo === "ENTRADA_INVALIDA" && error.message) {
+      mensaje = error.message;
     }
 
     console.error(

@@ -1,23 +1,26 @@
-# TP 12 - Cambio parcial de estado y eliminación con confirmación (MongoDB)
+# TP 13 - Búsqueda, filtros, orden y paginación en reservas de salas (MongoDB)
 
 ### De qué trata
-Este es el TP 12, continuación del TP 11. En esta etapa agregué el cambio parcial del campo `estado` (`pendiente` o `confirmada`) y la eliminación de reservas con pantalla de confirmación previa en la interfaz web, manteniendo las validaciones estrictas para no modificar ni borrar datos por accidente o con envíos incompletos.
+Este es el TP 13, continuación del TP 12. En esta etapa agregué la búsqueda de reservas, el filtro por sala, el ordenamiento y la paginación tanto en la vista web como en la consulta de la API, cuidando que al cambiar criterios o cantidad por página se vuelva a la primera página y que las páginas sigan guardando lo que elegiste.
 
 Se mantiene la arquitectura de inyección de dependencias y la ejecución nativa con Node 20 (`--env-file=.env`).
 
 ### Cómo levantarlo
 1. Ejecutá `npm install` para bajar las dependencias.
-2. Copiá el archivo `.env.example`, renombralo a `.env` y pegá tu propia cadena de conexión de Atlas (asegurando que apunte a la BD `reservas_salas_u12` o la base configurada para el TP).
+2. Copiá el archivo `.env.example`, renombralo a `.env` y pegá tu propia cadena de conexión de Atlas (asegurando que apunte a la BD `reservas_salas_u13` o la base configurada para el TP).
 3. Asegurate de tener los registros de prueba cargados en la colección de MongoDB.
 4. Levantá el servidor con `node --env-file=.env src/index.js` (o `npm start`).
 
-### Arquitectura, Campos y Diferencias Web / API
-- **Inyección de dependencias:** `app.js` instancia el servicio de Mongo una sola vez y lo pasa por parámetro a los controladores y middlewares.
-- **Campos admitidos en reservas:** `estudiante`, `email`, `sala` (`Sala Norte`, `Sala Sur`, `Sala Este`, `Sala Oeste`), `fecha` (`YYYY-MM-DD`), `turno` (`Mañana`, `Tarde`, `Noche`), `personas` (entero positivo) y `estado` (`pendiente` o `confirmada`).
-- **Diferencia entre `POST` web y `PATCH` / `DELETE` API:**
-  - En la **web** (`POST /reservas/:id/estado` y `POST /reservas/:id/eliminar`), los datos llegan como `application/x-www-form-urlencoded`, exigen exactamente el campo esperado (`estado` o `confirmar=si`) sin campos extra ni repetidos, y ante éxito responden con redirección HTTP `303` (`Location` al detalle o al listado). Si hay error de validación responden `400` renderizando la vista HTML.
-  - En la **API** (`PATCH /api/reservas/:id` y `DELETE /api/reservas/:id`), se trabaja con JSON / sin cuerpo: `PATCH` actualiza solo `estado` devolviendo `200` con el recurso actualizado, y `DELETE` elimina el registro devolviendo `204` sin cuerpo (`400` ante payload inválido o ID mal formado, `404` si no existe).
-- **Flujo Web de Estado y Eliminación:** Rutas específicas (`/:id/estado` y `/:id/eliminar`) ubicadas antes de `/:id`. Tanto el `GET` de confirmación como el botón **Cancelar** son de solo lectura y no escriben ni borran datos.
+### Cómo funciona lo nuevo (Búsqueda vs. Filtro, Orden y Paginación)
+- **Búsqueda (`q`) frente a filtro (`sala`):**
+  - `q` busca coincidencias parciales dentro del nombre del estudiante sin distinguir mayúsculas o minúsculas, tratando los signos de puntuación o símbolos como texto común (por ejemplo `A+B`, `[` o `.`).
+  - `sala` filtra por el nombre exacto de la sala cuando se indica un valor.
+- **Orden y paginación:**
+  - Permite ordenar por estudiante o por cantidad de personas (`personas-asc` y `personas-desc`), desempatando por identificador cuando hay empates.
+  - Pagina los resultados con `pagina` (por defecto `1`, de `1` a `1000`) y `limite` (por defecto `2`, de `1` a `20`), devolviendo `datos`, `pagina`, `limite`, `total` y `paginas`.
+  - En el formulario web no hay campo de página: al buscar o cambiar `limite` vuelve a la página `1`, y los enlaces de `Anterior`, `Siguiente` o `Volver a la primera página` mantienen los criterios elegidos.
+- **Criterios permitidos y validaciones:**
+  - En `GET /reservas` y `GET /api/reservas/consulta` solo se aceptan `q`, `sala`, `orden`, `pagina` y `limite` como un único texto por parámetro. Cualquier parámetro desconocido, repetido, vacío o fuera de rango responde con estado `400` tanto en la API como en la web.
 
 ### Rutas y Endpoints
 
@@ -28,6 +31,7 @@ Se mantiene la arquitectura de inyección de dependencias y la ejecución nativa
 - **GET / POST** `/reservas/:id/eliminar`: Confirmación de lectura (`200`) y borrado físico si recibe únicamente `confirmar=si` (`303` a `/reservas` | `400` | `404`).
 
 **Endpoints API**
+- **GET** `/api/reservas/consulta`: Consulta con `q`, `sala`, `orden`, `pagina` y `limite` en formato JSON (`200` | `400`).
 - **GET** `/api/reservas`: Devuelve los datos paginados, filtrados y proyectados en formato JSON (`200`).
 - **GET** `/api/reservas/:id`: Devuelve el detalle de una reserva específica (`200` | `400` | `404`).
 - **POST** `/api/reservas`: Crea una reserva validada (`201` | `400`).
@@ -39,16 +43,12 @@ Se mantiene la arquitectura de inyección de dependencias y la ejecución nativa
 
 | Caso | Resultado observado | Evidencia / Verificación |
 | :--- | :--- | :--- |
-| **Cambio parcial API (`PATCH`)** | `200` con mismo ID (`6b0494a32b3495162d102f26`) y `estado` actualizado de `"pendiente"` a `"confirmada"`. | Los otros 6 campos (`Ana Ejemplo 2`, `ana@example.com`, `Sala Norte`, `2026-11-11`, `Mañana`, `2`) quedaron intactos en API y web. |
-| **PATCH inválido (`{}` / `"inventado"`)** | Respuesta `400` (`El estado debe ser 'pendiente' o 'confirmada'.`). | `GET` posterior confirmó que el documento no cambió. |
-| **Cambio parcial Web (`POST .../estado`)** | `303 See Other` hacia `/reservas/6b0494a32b3495162d102f26` con `estado=pendiente`. | `GET` posterior confirmó vuelta a `"pendiente"` y 6 campos conservados. |
-| **POST estado inválido** | `400` en HTML ante valor inventado, cuerpo vacío, campo extra (`personas=5`) y clave repetida. | El documento de Ana permaneció intacto en cada caso. |
-| **Cancelar y GET de eliminación** | `GET /reservas/6b04a8f7da0ee449454a6a7b/eliminar` devolvió `200` sin borrar; **Cancelar** volvió sin escribir. | `GET /api/reservas/6b04a8f7da0ee449454a6a7b` siguió devolviendo `200` con Bruno Ejemplo intacto. |
-| **POST eliminar inválido** | `400` en HTML ante cuerpo vacío, `confirmar=no`, campo extra y `confirmar` repetido. | El registro de Bruno permaneció intacto en la base. |
-| **POST eliminar (`confirmar=si`)** | Redirección `303` hacia `/reservas` y borrado definitivo. | `GET` y `POST` repetidos sobre Bruno devolvieron `404`; Ana siguió activa (`200`). |
-| **DELETE API** | Respuesta `204 No Content` sin cuerpo sobre registro descartable; repetición devolvió `404`. | Registro eliminado físicamente sin dejar restos. |
-| **ID inválido / borrado concurrente** | `GET /reservas/abc/estado` devolvió `400`; envío sobre registro ya borrado devolvió `404`. | No se recreó el documento eliminado. |
-| **Reinicio y funciones previas** | Persistencia del estado de Ana y ausencia de registros borrados tras reiniciar Node. | Alta, listado, edición completa (`PUT`/web) y consultas API siguen operativos. |
+| **Consulta sin parámetros (API y Web)** | `GET /api/reservas/consulta` devolvió `200` (`total=6, pagina=1, limite=2, paginas=3, datos=2`); `GET /reservas` devolvió `200` con 2 tarjetas. | Se verificaron los 6 registros iniciales de la base `reservas_salas_u13` (`Matias prueba`, `Nico c`, `Nixol prueba`, `carla (A+B)`, `pau`, `rebeca`). |
+| **Búsqueda, filtro, orden y paginación** | `200` en `/api/reservas/consulta` y `/reservas` con `q`, `sala`, `orden=personas-asc`, `pagina` y `limite`. | En la base `reservas_salas_u13` los registros no coinciden con `"ana"` (`total=0` en esas pruebas); al cambiar criterios o página se mantuvo la estructura de respuesta. |
+| **Signos literales (`A+B`, `[`, `.`)** | `q=A+B` devolvió `200` con `carla (A+B)` (`total=1, paginas=1, datos=1`); `q=[` y `q=.` devolvieron `200` con `total=0, paginas=0, datos=[]`. | El signo `+` se buscó literalmente sin error ni coincidencias extra, y `[` y `.` no rompieron la consulta. |
+| **Sin coincidencias y página fuera de rango** | `q=ZZZ` y `pagina=3` fuera de rango devolvieron `200` con `datos=[]` en API y el mensaje correspondiente en `/reservas`. | La respuesta se mantuvo estable sin errores internos. |
+| **Errores 400 (API y Web)** | `pagina=0`, `pagina=1.5`, `limite=21`, `orden=inventado`, `q` repetido, `sort=1` y `GET /reservas?pagina=0` devolvieron `400`. | Tras actualizar el manejo de `ENTRADA_INVALIDA` en `src/middleware/errores.js` y reiniciar el servidor, la API respondió `400` en JSON y la web respondió `400` en HTML con título `"Solicitud invalida"`. |
+| **Continuidad del CRUD y limpieza** | Alta (`201`), consulta (`200`), reemplazo (`200`), cambio de estado (`200`), borrado (`204`), consulta tras borrar (`404`) y `GET /api/reservas/consulta` (`total=6`). | El registro temporal de prueba se eliminó por completo y quedaron exactamente los 6 registros iniciales intactos. |
 
 ### Seguridad
 Los archivos sensibles como `.env` y el directorio `node_modules` están en el `.gitignore` para no filtrar la conexión del clúster de Atlas.
